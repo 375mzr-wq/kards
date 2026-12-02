@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,6 +63,7 @@ fun DecksScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var deckToEdit by remember { mutableStateOf<DeckEntity?>(null) }
     var deckToDelete by remember { mutableStateOf<DeckEntity?>(null) }
 
     Scaffold(
@@ -134,6 +136,7 @@ fun DecksScreen(
                         deck = deck,
                         onClick = { onOpenDeck(deck) },
                         onStudyClick = { onStudyDeck(deck) },
+                        onEditClick = { deckToEdit = deck },
                         onDeleteClick = { deckToDelete = deck }
                     )
                 }
@@ -142,7 +145,12 @@ fun DecksScreen(
     }
 
     if (showCreateDialog) {
-        CreateDeckDialog(
+        DeckFormDialog(
+            dialogTitle = "Нова колода",
+            confirmButtonText = "Створити",
+            initialTitle = "",
+            initialFrontLabel = "Питання",
+            initialBackLabel = "Відповідь",
             onDismiss = { showCreateDialog = false },
             onConfirm = { title, frontLabel, backLabel ->
                 coroutineScope.launch {
@@ -152,6 +160,29 @@ fun DecksScreen(
                         backLabel = backLabel
                     )
                     showCreateDialog = false
+                }
+            }
+        )
+    }
+
+    deckToEdit?.let { editingDeck ->
+        DeckFormDialog(
+            dialogTitle = "Редагувати колоду",
+            confirmButtonText = "Зберегти",
+            initialTitle = editingDeck.title,
+            initialFrontLabel = editingDeck.frontLabel,
+            initialBackLabel = editingDeck.backLabel,
+            onDismiss = { deckToEdit = null },
+            onConfirm = { title, frontLabel, backLabel ->
+                coroutineScope.launch {
+                    repository.updateDeck(
+                        editingDeck.copy(
+                            title = title,
+                            frontLabel = frontLabel,
+                            backLabel = backLabel
+                        )
+                    )
+                    deckToEdit = null
                 }
             }
         )
@@ -193,6 +224,7 @@ private fun DeckItemCard(
     deck: DeckEntity,
     onClick: () -> Unit,
     onStudyClick: () -> Unit,
+    onEditClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
     Card(
@@ -237,6 +269,13 @@ private fun DeckItemCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Вчити")
                 }
+                IconButton(onClick = onEditClick) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Редагувати колоду",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onDeleteClick) {
                     Icon(
                         imageVector = Icons.Default.Delete,
@@ -250,17 +289,22 @@ private fun DeckItemCard(
 }
 
 @Composable
-private fun CreateDeckDialog(
+internal fun DeckFormDialog(
+    dialogTitle: String,
+    confirmButtonText: String,
+    initialTitle: String,
+    initialFrontLabel: String,
+    initialBackLabel: String,
     onDismiss: () -> Unit,
     onConfirm: (title: String, frontLabel: String, backLabel: String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var frontLabel by remember { mutableStateOf("Питання") }
-    var backLabel by remember { mutableStateOf("Відповідь") }
+    var title by remember { mutableStateOf(initialTitle) }
+    var frontLabel by remember { mutableStateOf(initialFrontLabel) }
+    var backLabel by remember { mutableStateOf(initialBackLabel) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Нова колода") },
+        title = { Text(dialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -292,7 +336,7 @@ private fun CreateDeckDialog(
                 onClick = { onConfirm(title, frontLabel, backLabel) },
                 enabled = title.isNotBlank()
             ) {
-                Text("Створити")
+                Text(confirmButtonText)
             }
         },
         dismissButton = {
