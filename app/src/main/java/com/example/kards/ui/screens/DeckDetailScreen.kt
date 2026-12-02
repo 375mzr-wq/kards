@@ -1,7 +1,7 @@
 package com.example.kards.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -26,9 +26,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -44,64 +46,89 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.kards.data.KardsRepository
+import com.example.kards.data.db.CardEntity
+import com.example.kards.data.db.CardStatus
 import com.example.kards.data.db.DeckEntity
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DecksScreen(
+fun DeckDetailScreen(
+    deck: DeckEntity,
     repository: KardsRepository,
-    isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit,
-    onOpenDeck: (DeckEntity) -> Unit,
-    onStudyDeck: (DeckEntity) -> Unit
+    onBack: () -> Unit,
+    onStartStudy: () -> Unit
 ) {
-    val decks by repository.observeDecks().collectAsState(initial = emptyList())
+    val cards by repository.observeCards(deck.id).collectAsState(initial = emptyList())
     val coroutineScope = rememberCoroutineScope()
 
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var deckToDelete by remember { mutableStateOf<DeckEntity?>(null) }
+    var showAddCardDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "Kards — Колоди",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Column {
+                        Text(
+                            text = deck.title,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Карток: ${cards.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Назад до колод"
+                        )
+                    }
                 },
                 actions = {
-                    TextButton(onClick = onToggleTheme) {
-                        Text(
-                            text = if (isDarkTheme) "Світла тема" else "Темна тема",
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                    if (cards.isNotEmpty()) {
+                        FilledTonalButton(
+                            onClick = onStartStudy,
+                            modifier = Modifier.padding(end = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Вчити")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground
                 )
             )
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showCreateDialog = true },
+                onClick = { showAddCardDialog = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = "Створити колоду"
+                    contentDescription = "Додати картку"
                 )
             }
         }
     ) { innerPadding ->
-        if (decks.isEmpty()) {
+        if (cards.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -111,12 +138,12 @@ fun DecksScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Ще немає жодної колоди",
+                    text = "У цій колоді ще немає карток",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Натисніть «+», щоб створити тему для карток",
+                    text = "Натисніть «+», щоб додати першу пару «${deck.frontLabel} / ${deck.backLabel}»",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -129,59 +156,37 @@ fun DecksScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(decks, key = { it.id }) { deck ->
-                    DeckItemCard(
-                        deck = deck,
-                        onClick = { onOpenDeck(deck) },
-                        onStudyClick = { onStudyDeck(deck) },
-                        onDeleteClick = { deckToDelete = deck }
+                items(cards, key = { it.id }) { card ->
+                    CardListItem(
+                        card = card,
+                        frontLabel = deck.frontLabel,
+                        backLabel = deck.backLabel,
+                        onDelete = {
+                            coroutineScope.launch {
+                                repository.deleteCard(card)
+                            }
+                        }
                     )
                 }
             }
         }
     }
 
-    if (showCreateDialog) {
-        CreateDeckDialog(
-            onDismiss = { showCreateDialog = false },
-            onConfirm = { title, frontLabel, backLabel ->
+    if (showAddCardDialog) {
+        AddCardDialog(
+            frontLabel = deck.frontLabel,
+            backLabel = deck.backLabel,
+            onDismiss = { showAddCardDialog = false },
+            onSave = { front, back, addAnother ->
                 coroutineScope.launch {
-                    repository.addDeck(
-                        title = title,
-                        frontLabel = frontLabel,
-                        backLabel = backLabel
+                    repository.addCard(
+                        deckId = deck.id,
+                        frontText = front,
+                        backText = back
                     )
-                    showCreateDialog = false
-                }
-            }
-        )
-    }
-
-    deckToDelete?.let { targetDeck ->
-        AlertDialog(
-            onDismissRequest = { deckToDelete = null },
-            title = { Text("Видалити колоду?") },
-            text = {
-                Text("Колоду «${targetDeck.title}» та всі картки в ній буде видалено безповоротно.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            repository.deleteDeck(targetDeck)
-                            deckToDelete = null
-                        }
+                    if (!addAnother) {
+                        showAddCardDialog = false
                     }
-                ) {
-                    Text(
-                        text = "Видалити",
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deckToDelete = null }) {
-                    Text("Скасувати")
                 }
             }
         )
@@ -189,115 +194,151 @@ fun DecksScreen(
 }
 
 @Composable
-private fun DeckItemCard(
-    deck: DeckEntity,
-    onClick: () -> Unit,
-    onStudyClick: () -> Unit,
-    onDeleteClick: () -> Unit
+private fun CardListItem(
+    card: CardEntity,
+    frontLabel: String,
+    backLabel: String,
+    onDelete: () -> Unit
 ) {
+    val (statusTitle, containerColor, textColor) = when (card.status) {
+        CardStatus.LEARNED -> Triple(
+            "Вивчено",
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer
+        )
+        CardStatus.REPEAT -> Triple(
+            "Повторити",
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer
+        )
+        else -> Triple(
+            "Нова",
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(16.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = deck.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    text = statusTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = textColor,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(containerColor)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${deck.frontLabel}  →  ${deck.backLabel}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(
-                    onClick = onStudyClick,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Вчити")
-                }
-                IconButton(onClick = onDeleteClick) {
+                IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Видалити колоду",
+                        contentDescription = "Видалити картку",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+
+            Text(
+                text = frontLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = card.frontText,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outline
+            )
+
+            Text(
+                text = backLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = card.backText,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
 
 @Composable
-private fun CreateDeckDialog(
+private fun AddCardDialog(
+    frontLabel: String,
+    backLabel: String,
     onDismiss: () -> Unit,
-    onConfirm: (title: String, frontLabel: String, backLabel: String) -> Unit
+    onSave: (frontText: String, backText: String, addAnother: Boolean) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var frontLabel by remember { mutableStateOf("Питання") }
-    var backLabel by remember { mutableStateOf("Відповідь") }
+    var frontText by remember { mutableStateOf("") }
+    var backText by remember { mutableStateOf("") }
+    val isValid = frontText.isNotBlank() && backText.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Нова колода") },
+        title = { Text("Нова картка") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Назва теми") },
-                    placeholder = { Text("Наприклад: Англійська") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    value = frontText,
+                    onValueChange = { frontText = it },
+                    label = { Text(frontLabel) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
                 )
                 OutlinedTextField(
-                    value = frontLabel,
-                    onValueChange = { frontLabel = it },
-                    label = { Text("Підпис лицьової сторони") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = backLabel,
-                    onValueChange = { backLabel = it },
-                    label = { Text("Підпис зворотної сторони") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    value = backText,
+                    onValueChange = { backText = it },
+                    label = { Text(backLabel) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
                 )
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onConfirm(title, frontLabel, backLabel) },
-                enabled = title.isNotBlank()
-            ) {
-                Text("Створити")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        onSave(frontText, backText, true)
+                        frontText = ""
+                        backText = ""
+                    },
+                    enabled = isValid
+                ) {
+                    Text("Ще одну")
+                }
+                Button(
+                    onClick = { onSave(frontText, backText, false) },
+                    enabled = isValid
+                ) {
+                    Text("Готово")
+                }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Скасувати")
+                Text("Закрити")
             }
         }
     )
