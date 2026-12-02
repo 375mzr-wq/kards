@@ -2,6 +2,7 @@ package com.example.kards.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -25,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,6 +69,7 @@ fun DeckDetailScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var showAddCardDialog by remember { mutableStateOf(false) }
+    var cardToEdit by remember { mutableStateOf<CardEntity?>(null) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -161,6 +165,7 @@ fun DeckDetailScreen(
                         card = card,
                         frontLabel = deck.frontLabel,
                         backLabel = deck.backLabel,
+                        onEdit = { cardToEdit = card },
                         onDelete = {
                             coroutineScope.launch {
                                 repository.deleteCard(card)
@@ -191,6 +196,27 @@ fun DeckDetailScreen(
             }
         )
     }
+
+    cardToEdit?.let { editingCard ->
+        EditCardDialog(
+            card = editingCard,
+            frontLabel = deck.frontLabel,
+            backLabel = deck.backLabel,
+            onDismiss = { cardToEdit = null },
+            onConfirm = { updatedFront, updatedBack, updatedStatus ->
+                coroutineScope.launch {
+                    repository.updateCard(
+                        editingCard.copy(
+                            frontText = updatedFront.trim(),
+                            backText = updatedBack.trim(),
+                            status = updatedStatus
+                        )
+                    )
+                    cardToEdit = null
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -198,6 +224,7 @@ private fun CardListItem(
     card: CardEntity,
     frontLabel: String,
     backLabel: String,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val (statusTitle, containerColor, textColor) = when (card.status) {
@@ -219,7 +246,9 @@ private fun CardListItem(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
@@ -245,12 +274,21 @@ private fun CardListItem(
                         .background(containerColor)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Видалити картку",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Редагувати картку",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Видалити картку",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -339,6 +377,78 @@ private fun AddCardDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Закрити")
+            }
+        }
+    )
+}
+
+@Composable
+private fun EditCardDialog(
+    card: CardEntity,
+    frontLabel: String,
+    backLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (frontText: String, backText: String, status: String) -> Unit
+) {
+    var frontText by remember { mutableStateOf(card.frontText) }
+    var backText by remember { mutableStateOf(card.backText) }
+    var status by remember { mutableStateOf(card.status) }
+    val isValid = frontText.isNotBlank() && backText.isNotBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Редагувати картку") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = frontText,
+                    onValueChange = { frontText = it },
+                    label = { Text(frontLabel) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
+                )
+                OutlinedTextField(
+                    value = backText,
+                    onValueChange = { backText = it },
+                    label = { Text(backLabel) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
+                )
+                Text(
+                    text = "Статус картки",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = status == CardStatus.NEW,
+                        onClick = { status = CardStatus.NEW },
+                        label = { Text("Нова") }
+                    )
+                    FilterChip(
+                        selected = status == CardStatus.REPEAT,
+                        onClick = { status = CardStatus.REPEAT },
+                        label = { Text("Повторити") }
+                    )
+                    FilterChip(
+                        selected = status == CardStatus.LEARNED,
+                        onClick = { status = CardStatus.LEARNED },
+                        label = { Text("Вивчено") }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(frontText, backText, status) },
+                enabled = isValid
+            ) {
+                Text("Зберегти")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Скасувати")
             }
         }
     )
