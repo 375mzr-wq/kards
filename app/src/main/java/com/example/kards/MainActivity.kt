@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.example.kards.data.KardsRepository
+import com.example.kards.data.ThemePreferences
 import com.example.kards.data.db.DeckEntity
 import com.example.kards.data.db.KardsDatabase
 import com.example.kards.ui.screens.DeckDetailScreen
@@ -32,9 +33,12 @@ class MainActivity : ComponentActivity() {
             deckDao = database.deckDao(),
             cardDao = database.cardDao()
         )
+        val themePreferences = ThemePreferences(applicationContext)
 
         setContent {
-            var isDarkTheme by rememberSaveable { mutableStateOf(true) }
+            var isDarkTheme by rememberSaveable {
+                mutableStateOf(themePreferences.isDarkTheme(defaultValue = true))
+            }
             var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Decks) }
 
             KardsTheme(darkTheme = isDarkTheme) {
@@ -43,7 +47,11 @@ class MainActivity : ComponentActivity() {
                         DecksScreen(
                             repository = repository,
                             isDarkTheme = isDarkTheme,
-                            onToggleTheme = { isDarkTheme = !isDarkTheme },
+                            onToggleTheme = {
+                                val nextTheme = !isDarkTheme
+                                isDarkTheme = nextTheme
+                                themePreferences.setDarkTheme(nextTheme)
+                            },
                             onOpenDeck = { deck ->
                                 currentScreen = AppScreen.DeckDetail(deck)
                             },
