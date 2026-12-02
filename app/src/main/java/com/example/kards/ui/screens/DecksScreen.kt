@@ -11,17 +11,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +55,8 @@ fun DecksScreen(
     repository: KardsRepository,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
-    onOpenDeck: (DeckEntity) -> Unit
+    onOpenDeck: (DeckEntity) -> Unit,
+    onStudyDeck: (DeckEntity) -> Unit
 ) {
     val decks by repository.observeDecks().collectAsState(initial = emptyList())
     val coroutineScope = rememberCoroutineScope()
@@ -129,6 +133,7 @@ fun DecksScreen(
                     DeckItemCard(
                         deck = deck,
                         onClick = { onOpenDeck(deck) },
+                        onStudyClick = { onStudyDeck(deck) },
                         onDeleteClick = { deckToDelete = deck }
                     )
                 }
@@ -187,6 +192,7 @@ fun DecksScreen(
 private fun DeckItemCard(
     deck: DeckEntity,
     onClick: () -> Unit,
+    onStudyClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
     Card(
@@ -219,12 +225,25 @@ private fun DeckItemCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = onDeleteClick) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Видалити колоду",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(
+                    onClick = onStudyClick,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Вчити")
+                }
+                IconButton(onClick = onDeleteClick) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Видалити колоду",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
