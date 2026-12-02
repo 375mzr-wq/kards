@@ -3,11 +3,6 @@ package com.example.kards.data
 import com.example.kards.data.db.CardEntity
 import com.example.kards.data.db.CardStatus
 
-data class ParsedCardPair(
-    val frontText: String,
-    val backText: String
-)
-
 object CardTextParser {
 
     private val lineSeparators = listOf("\t", " — ", " – ", " - ", " : ", "=")
