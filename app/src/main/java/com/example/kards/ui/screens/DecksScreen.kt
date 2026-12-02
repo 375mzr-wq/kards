@@ -1,5 +1,7 @@
 package com.example.kards.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -45,10 +49,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.kards.data.BackupManager
 import com.example.kards.data.KardsRepository
 import com.example.kards.data.db.DeckEntity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,27 +67,90 @@ fun DecksScreen(
     onOpenDeck: (DeckEntity) -> Unit,
     onStudyDeck: (DeckEntity) -> Unit
 ) {
+    val context = LocalContext.current
     val decks by repository.observeDecks().collectAsState(initial = emptyList())
     val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var deckToEdit by remember { mutableStateOf<DeckEntity?>(null) }
     var deckToDelete by remember { mutableStateOf<DeckEntity?>(null) }
 
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val exported = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val allDecks = repository.getAllDecks()
+                        val allCards = repository.getAllCards()
+                        BackupManager.exportToUri(context, uri, allDecks, allCards)
+                    }.getOrDefault(false)
+                }
+                if (exported) {
+                    snackbarHostState.showSnackbar("Бекап успішно збережено")
+                } else {
+                    snackbarHostState.showSnackbar("Не вдалося зберегти бекап")
+                }
+            }
+        }
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val summary = withContext(Dispatchers.IO) {
+                    runCatching {
+                        BackupManager.importFromUri(context, uri, repository)
+                    }.getOrNull()
+                }
+                if (summary != null) {
+                    snackbarHostState.showSnackbar(
+                        "Відновлено колод: ${summary.decksCount}, карток: ${summary.cardsCount}"
+                    )
+                } else {
+                    snackbarHostState.showSnackbar("Не вдалося відновити дані з файлу бекапу")
+                }
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Kards — Колоди",
+                        text = "Kards",
                         style = MaterialTheme.typography.titleMedium
                     )
                 },
                 actions = {
+                    TextButton(
+                        onClick = { exportBackupLauncher.launch("kards_backup.json") }
+                    ) {
+                        Text(
+                            text = "Бекап",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        }
+                    ) {
+                        Text(
+                            text = "Відновити",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                     TextButton(onClick = onToggleTheme) {
                         Text(
-                            text = if (isDarkTheme) "Світла тема" else "Темна тема",
+                            text = if (isDarkTheme) "Світла" else "Темна",
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -118,7 +189,7 @@ fun DecksScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Натисніть «+», щоб створити тему для карток",
+                    text = "Натисніть «+», щоб створити тему, або «Відновити» для завантаження бекапу",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
