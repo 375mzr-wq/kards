@@ -62,7 +62,7 @@ class KardsRepository(
 
     suspend fun setCardStatus(cardId: Long, status: String) = cardDao.updateCardStatus(cardId, status)
 
-    suspend fun resetDeckProgress(deckId: Long) = cardDao.resetDeckProgress(cardId, CardStatus.NEW)
+    suspend fun resetDeckProgress(deckId: Long) = cardDao.resetDeckProgress(deckId, CardStatus.NEW)
 
     suspend fun getAllDecks(): List<DeckEntity> = deckDao.getAllDecksOnce()
 
