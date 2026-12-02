@@ -35,7 +35,6 @@ object BackupManager {
                         put("frontLabel", deck.frontLabel)
                         put("backLabel", deck.backLabel)
                         put("sortOrder", deck.sortOrder)
-                        put("createdAt", deck.createdAt)
                     }
                 )
             }
@@ -51,7 +50,6 @@ object BackupManager {
                         put("backText", card.backText)
                         put("status", card.status)
                         put("position", card.position)
-                        put("updatedAt", card.updatedAt)
                     }
                 )
             }
@@ -117,7 +115,7 @@ object BackupManager {
             if (frontText.isEmpty() || backText.isEmpty()) continue
 
             val oldDeckId = obj.optLong("deckId", -1L)
-            val targetDeckId = oldDeckIdToNewId[oldDeckId] ?: fallbackDeckId ?: continue
+            val targetDeckId = oldDeckIdToNewId[oldIdFallbackKey(oldDeckId)] ?: fallbackDeckId ?: continue
 
             val rawStatus = obj.optString("status", CardStatus.NEW)
             val validStatus = when (rawStatus) {
@@ -145,4 +143,6 @@ object BackupManager {
             cardsCount = cardsToInsert.size
         )
     }
+
+    private fun oldIdFallbackKey(oldDeckId: Long): Long = oldDeckId
 }
