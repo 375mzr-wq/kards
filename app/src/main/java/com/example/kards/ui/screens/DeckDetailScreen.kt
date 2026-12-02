@@ -1,5 +1,7 @@
 package com.example.kards.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +38,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,12 +54,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.kards.data.CardFileImporter
 import com.example.kards.data.KardsRepository
 import com.example.kards.data.db.CardEntity
 import com.example.kards.data.db.CardStatus
 import com.example.kards.data.db.DeckEntity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,16 +73,43 @@ fun DeckDetailScreen(
     onBack: () -> Unit,
     onStartStudy: () -> Unit
 ) {
+    val context = LocalContext.current
     var currentDeck by remember(deck) { mutableStateOf(deck) }
     val cards by repository.observeCards(currentDeck.id).collectAsState(initial = emptyList())
     val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var showEditDeckDialog by remember { mutableStateOf(false) }
     var showAddCardDialog by remember { mutableStateOf(false) }
     var cardToEdit by remember { mutableStateOf<CardEntity?>(null) }
 
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val importedCards = withContext(Dispatchers.IO) {
+                    runCatching {
+                        CardFileImporter.importFromUri(context, uri, currentDeck.id)
+                    }.getOrDefault(emptyList())
+                }
+                if (importedCards.isNotEmpty()) {
+                    val startPos = cards.size
+                    val positioned = importedCards.mapIndexed { idx, item ->
+                        item.copy(position = startPos + idx)
+                    }
+                    repository.addCards(positioned)
+                    snackbarHostState.showSnackbar("Імпортовано карток: ${positioned.size}")
+                } else {
+                    snackbarHostState.showSnackbar("Не вдалося розпізнати картки у вибраному файлі")
+                }
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -99,6 +134,21 @@ fun DeckDetailScreen(
                     }
                 },
                 actions = {
+                    TextButton(
+                        onClick = {
+                            importLauncher.launch(
+                                arrayOf(
+                                    "text/plain",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "application/json",
+                                    "*/*"
+                                )
+                            )
+                        }
+                    ) {
+                        Text("Імпорт")
+                    }
                     IconButton(onClick = { showEditDeckDialog = true }) {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -156,7 +206,7 @@ fun DeckDetailScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Натисніть «+», щоб додати першу пару «${currentDeck.frontLabel} / ${currentDeck.backLabel}»",
+                    text = "Натисніть «+» для ручного додавання або «Імпорт» у верхньому меню для завантаження .txt / .csv / .json",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
