@@ -1,0 +1,45 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Задня картка під легким нахилом для глибини -->
+    <path
+        android:pathData="M34,26 L68,26 A4,4 0 0,1 72,30 L72,74 A4,4 0 0,1 68,78 L34,78 A4,4 0 0,1 30,74 L30,30 A4,4 0 0,1 34,26 Z"
+        android:fillColor="#1F2A3A"
+        android:strokeColor="#58A6FF"
+        android:strokeWidth="2" />
+
+    <!-- Основна картка зі скошеним верхнім правим куточком -->
+    <path
+        android:pathData="M38,24 L64,24 L76,36 L76,80 A4,4 0 0,1 72,84 L38,84 A4,4 0 0,1 34,80 L34,28 A4,4 0 0,1 38,24 Z"
+        android:fillColor="#161B22"
+        android:strokeColor="#58A6FF"
+        android:strokeWidth="2.5" />
+
+    <!-- Загнутий куточок картки -->
+    <path
+        android:pathData="M64,24 L64,32 A4,4 0 0,0 68,36 L76,36 Z"
+        android:fillColor="#58A6FF" />
+
+    <!-- Вертикальна стійка літери K -->
+    <path
+        android:pathData="M44,41 L49,41 L49,69 L44,69 Z"
+        android:fillColor="#F0F6FC" />
+
+    <!-- Верхня діагональ літери K -->
+    <path
+        android:pathData="M49,54 L61,41 L66,41 L53,55 Z"
+        android:fillColor="#7EE787" />
+
+    <!-- Нижня діагональ літери K -->
+    <path
+        android:pathData="M51,53 L66,69 L60,69 L48,56 Z"
+        android:fillColor="#58A6FF" />
+
+    <!-- Невеликий акцентний індикатор у нижньому правому куті картки -->
+    <path
+        android:pathData="M63,75 L68,75 L68,78 L63,78 Z"
+        android:fillColor="#7EE787" />
+</vector>
