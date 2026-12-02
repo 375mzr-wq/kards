@@ -31,6 +31,16 @@ class KardsRepository(
         )
     }
 
+    suspend fun updateDeck(deck: DeckEntity) {
+        deckDao.updateDeck(
+            deck.copy(
+                title = deck.title.trim(),
+                frontLabel = deck.frontLabel.trim().ifEmpty { "Питання" },
+                backLabel = deck.backLabel.trim().ifEmpty { "Відповідь" }
+            )
+        )
+    }
+
     suspend fun deleteDeck(deck: DeckEntity) = deckDao.deleteDeck(deck)
 
     suspend fun addCard(deckId: Long, frontText: String, backText: String): Long {
@@ -52,7 +62,7 @@ class KardsRepository(
 
     suspend fun setCardStatus(cardId: Long, status: String) = cardDao.updateCardStatus(cardId, status)
 
-    suspend fun resetDeckProgress(deckId: Long) = cardDao.resetDeckProgress(deckId, CardStatus.NEW)
+    suspend fun resetDeckProgress(deckId: Long) = cardDao.resetDeckProgress(cardId, CardStatus.NEW)
 
     suspend fun getAllDecks(): List<DeckEntity> = deckDao.getAllDecksOnce()
 
