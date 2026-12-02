@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -75,6 +77,7 @@ fun StudyScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var onlyUnlearned by rememberSaveable { mutableStateOf(false) }
+    var isReversed by rememberSaveable { mutableStateOf(false) }
     var cardOrderIds by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
     var currentIndex by rememberSaveable { mutableIntStateOf(0) }
     var isFlipped by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +90,6 @@ fun StudyScreen(
         }
     }
 
-    // Синхронізація порядку карток без втрати поточної позиції під час оновлення статусів у Room
     LaunchedEffect(filteredCards) {
         val currentIds = filteredCards.map { it.id }
         val preserved = cardOrderIds.filter { it in currentIds }
@@ -126,7 +128,11 @@ fun StudyScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Вивчено: $learnedCount з ${allCards.size}",
+                            text = if (isReversed) {
+                                "${deck.backLabel} → ${deck.frontLabel} • Вивчено: $learnedCount з ${allCards.size}"
+                            } else {
+                                "${deck.frontLabel} → ${deck.backLabel} • Вивчено: $learnedCount з ${allCards.size}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -168,7 +174,7 @@ fun StudyScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Верхній блок: прогрес і фільтр режиму
+            // Верхній блок: прогрес, фільтр режиму, інверсія напрямку та лічильник
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val progress = if (allCards.isNotEmpty()) {
                     learnedCount.toFloat() / allCards.size.toFloat()
@@ -191,7 +197,12 @@ fun StudyScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         FilterChip(
                             selected = !onlyUnlearned,
                             onClick = {
@@ -210,9 +221,18 @@ fun StudyScreen(
                             },
                             label = { Text("Невивчені (${allCards.size - learnedCount})") }
                         )
+                        FilterChip(
+                            selected = isReversed,
+                            onClick = {
+                                isReversed = !isReversed
+                                isFlipped = false
+                            },
+                            label = { Text("Зворотний режим") }
+                        )
                     }
 
                     if (orderedCards.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "${currentIndex + 1} / ${orderedCards.size}",
                             style = MaterialTheme.typography.labelLarge,
@@ -244,6 +264,7 @@ fun StudyScreen(
                     card = currentCard,
                     frontLabel = deck.frontLabel,
                     backLabel = deck.backLabel,
+                    isReversed = isReversed,
                     isFlipped = isFlipped,
                     onFlip = { isFlipped = !isFlipped },
                     modifier = Modifier
@@ -377,6 +398,7 @@ private fun FlipFlashcard(
     card: CardEntity,
     frontLabel: String,
     backLabel: String,
+    isReversed: Boolean,
     isFlipped: Boolean,
     onFlip: () -> Unit,
     modifier: Modifier = Modifier
@@ -388,6 +410,11 @@ private fun FlipFlashcard(
     )
     val density = LocalDensity.current.density
     val showingBack = rotation > 90f
+
+    val primarySideLabel = if (isReversed) backLabel else frontLabel
+    val secondarySideLabel = if (isReversed) frontLabel else backLabel
+    val primarySideText = if (isReversed) card.backText else card.frontText
+    val secondarySideText = if (isReversed) card.frontText else card.backText
 
     val (statusTitle, statusBg, statusFg) = when (card.status) {
         CardStatus.LEARNED -> Triple(
@@ -439,14 +466,12 @@ private fun FlipFlashcard(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    // Дзеркалимо текст назад на зворотній стороні, щоб він не був перевернутим
                     if (showingBack) {
                         rotationY = 180f
                     }
                 }
                 .padding(24.dp)
         ) {
-            // Верхній рядок картки: назва сторони та поточний статус
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -455,7 +480,7 @@ private fun FlipFlashcard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (showingBack) backLabel else frontLabel,
+                    text = if (showingBack) secondarySideLabel else primarySideLabel,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (showingBack) {
                         MaterialTheme.colorScheme.primary
@@ -474,9 +499,8 @@ private fun FlipFlashcard(
                 )
             }
 
-            // Центральний текст картки
             Text(
-                text = if (showingBack) card.backText else card.frontText,
+                text = if (showingBack) secondarySideText else primarySideText,
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -485,9 +509,8 @@ private fun FlipFlashcard(
                     .align(Alignment.Center)
             )
 
-            // Нижня підказка про дотик
             Text(
-                text = if (showingBack) "Натисніть, щоб повернути питання" else "Натисніть, щоб перевернути",
+                text = if (showingBack) "Натисніть, щоб повернути назад" else "Натисніть, щоб перевернути",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
