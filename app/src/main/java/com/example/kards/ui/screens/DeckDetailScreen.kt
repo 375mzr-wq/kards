@@ -1,5 +1,7 @@
 package com.example.kards.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,13 +56,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.kards.data.CardFileImporter
 import com.example.kards.data.CardTextParser
+import com.example.kards.data.DeckShareManager
 import com.example.kards.data.KardsRepository
 import com.example.kards.data.db.CardEntity
 import com.example.kards.data.db.CardStatus
 import com.example.kards.data.db.DeckEntity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +77,7 @@ fun DeckDetailScreen(
     onBack: () -> Unit,
     onStartStudy: () -> Unit
 ) {
+    val context = LocalContext.current
     var currentDeck by remember(deck) { mutableStateOf(deck) }
     val cards by repository.observeCards(currentDeck.id).collectAsState(initial = emptyList())
     val coroutineScope = rememberCoroutineScope()
@@ -79,6 +87,30 @@ fun DeckDetailScreen(
     var showAddCardDialog by remember { mutableStateOf(false) }
     var showPasteListDialog by remember { mutableStateOf(false) }
     var cardToEdit by remember { mutableStateOf<CardEntity?>(null) }
+
+    val importFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val importedCards = withContext(Dispatchers.IO) {
+                    runCatching {
+                        CardFileImporter.importFromUri(context, uri, currentDeck.id)
+                    }.getOrDefault(emptyList())
+                }
+                if (importedCards.isNotEmpty()) {
+                    val startPos = cards.size
+                    val positioned = importedCards.mapIndexed { idx, item ->
+                        item.copy(position = startPos + idx)
+                    }
+                    repository.addCards(positioned)
+                    snackbarHostState.showSnackbar("Імпортовано карток: ${positioned.size}")
+                } else {
+                    snackbarHostState.showSnackbar("Не вдалося розпізнати картки у файлі")
+                }
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -107,6 +139,36 @@ fun DeckDetailScreen(
                     }
                 },
                 actions = {
+                    TextButton(
+                        onClick = {
+                            importFileLauncher.launch(
+                                arrayOf(
+                                    "text/plain",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "application/json",
+                                    "*/*"
+                                )
+                            )
+                        }
+                    ) {
+                        Text("Імпорт")
+                    }
+                    if (cards.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    DeckShareManager.shareDeckJson(context, currentDeck, cards)
+                                }.onFailure {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("Не вдалося відкрити меню надсилання")
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Експорт")
+                        }
+                    }
                     TextButton(onClick = { showPasteListDialog = true }) {
                         Text("Текст")
                     }
@@ -167,7 +229,7 @@ fun DeckDetailScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Натисніть «+» для створення картки або «Текст», щоб вставити список із буфера обміну",
+                    text = "Натисніть «Імпорт» для завантаження файлу (.txt, .csv, .json), «Текст» або «+»",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
