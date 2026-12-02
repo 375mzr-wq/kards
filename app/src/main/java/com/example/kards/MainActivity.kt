@@ -14,7 +14,14 @@ import com.example.kards.data.db.DeckEntity
 import com.example.kards.data.db.KardsDatabase
 import com.example.kards.ui.screens.DeckDetailScreen
 import com.example.kards.ui.screens.DecksScreen
+import com.example.kards.ui.screens.StudyScreen
 import com.example.kards.ui.theme.KardsTheme
+
+private sealed interface AppScreen {
+    data object Decks : AppScreen
+    data class DeckDetail(val deck: DeckEntity) : AppScreen
+    data class Study(val deck: DeckEntity) : AppScreen
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,26 +35,46 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var isDarkTheme by rememberSaveable { mutableStateOf(true) }
-            var selectedDeck by remember { mutableStateOf<DeckEntity?>(null) }
+            var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Decks) }
 
             KardsTheme(darkTheme = isDarkTheme) {
-                val activeDeck = selectedDeck
-                if (activeDeck == null) {
-                    DecksScreen(
-                        repository = repository,
-                        isDarkTheme = isDarkTheme,
-                        onToggleTheme = { isDarkTheme = !isDarkTheme },
-                        onOpenDeck = { deck -> selectedDeck = deck }
-                    )
-                } else {
-                    BackHandler {
-                        selectedDeck = null
+                when (val screen = currentScreen) {
+                    is AppScreen.Decks -> {
+                        DecksScreen(
+                            repository = repository,
+                            isDarkTheme = isDarkTheme,
+                            onToggleTheme = { isDarkTheme = !isDarkTheme },
+                            onOpenDeck = { deck ->
+                                currentScreen = AppScreen.DeckDetail(deck)
+                            },
+                            onStudyDeck = { deck ->
+                                currentScreen = AppScreen.Study(deck)
+                            }
+                        )
                     }
-                    DeckDetailScreen(
-                        deck = activeDeck,
-                        repository = repository,
-                        onBack = { selectedDeck = null }
-                    )
+
+                    is AppScreen.DeckDetail -> {
+                        BackHandler {
+                            currentScreen = AppScreen.Decks
+                        }
+                        DeckDetailScreen(
+                            deck = screen.deck,
+                            repository = repository,
+                            onBack = { currentScreen = AppScreen.Decks },
+                            onStartStudy = { currentScreen = AppScreen.Study(screen.deck) }
+                        )
+                    }
+
+                    is AppScreen.Study -> {
+                        BackHandler {
+                            currentScreen = AppScreen.Decks
+                        }
+                        StudyScreen(
+                            deck = screen.deck,
+                            repository = repository,
+                            onBack = { currentScreen = AppScreen.Decks }
+                        )
+                    }
                 }
             }
         }
