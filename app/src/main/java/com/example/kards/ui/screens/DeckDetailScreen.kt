@@ -1,7 +1,5 @@
 package com.example.kards.ui.screens
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
@@ -54,16 +54,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
-import com.example.kards.data.CardFileImporter
+import com.example.kards.data.CardTextParser
 import com.example.kards.data.KardsRepository
 import com.example.kards.data.db.CardEntity
 import com.example.kards.data.db.CardStatus
 import com.example.kards.data.db.DeckEntity
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,7 +71,6 @@ fun DeckDetailScreen(
     onBack: () -> Unit,
     onStartStudy: () -> Unit
 ) {
-    val context = LocalContext.current
     var currentDeck by remember(deck) { mutableStateOf(deck) }
     val cards by repository.observeCards(currentDeck.id).collectAsState(initial = emptyList())
     val coroutineScope = rememberCoroutineScope()
@@ -81,31 +78,8 @@ fun DeckDetailScreen(
 
     var showEditDeckDialog by remember { mutableStateOf(false) }
     var showAddCardDialog by remember { mutableStateOf(false) }
+    var showPasteListDialog by remember { mutableStateOf(false) }
     var cardToEdit by remember { mutableStateOf<CardEntity?>(null) }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                val importedCards = withContext(Dispatchers.IO) {
-                    runCatching {
-                        CardFileImporter.importFromUri(context, uri, currentDeck.id)
-                    }.getOrDefault(emptyList())
-                }
-                if (importedCards.isNotEmpty()) {
-                    val startPos = cards.size
-                    val positioned = importedCards.mapIndexed { idx, item ->
-                        item.copy(position = startPos + idx)
-                    }
-                    repository.addCards(positioned)
-                    snackbarHostState.showSnackbar("Імпортовано карток: ${positioned.size}")
-                } else {
-                    snackbarHostState.showSnackbar("Не вдалося розпізнати картки у вибраному файлі")
-                }
-            }
-        }
-    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -134,20 +108,8 @@ fun DeckDetailScreen(
                     }
                 },
                 actions = {
-                    TextButton(
-                        onClick = {
-                            importLauncher.launch(
-                                arrayOf(
-                                    "text/plain",
-                                    "text/csv",
-                                    "text/comma-separated-values",
-                                    "application/json",
-                                    "*/*"
-                                )
-                            )
-                        }
-                    ) {
-                        Text("Імпорт")
+                    TextButton(onClick = { showPasteListDialog = true }) {
+                        Text("Текст")
                     }
                     IconButton(onClick = { showEditDeckDialog = true }) {
                         Icon(
@@ -206,7 +168,7 @@ fun DeckDetailScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Натисніть «+» для ручного додавання або «Імпорт» у верхньому меню для завантаження .txt / .csv / .json",
+                    text = "Натисніть «+» для створення картки або «Текст», щоб вставити список із буфера обміну",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -234,6 +196,30 @@ fun DeckDetailScreen(
                 }
             }
         }
+    }
+
+    if (showPasteListDialog) {
+        PasteCardsTextDialog(
+            frontLabel = currentDeck.frontLabel,
+            backLabel = currentDeck.backLabel,
+            onDismiss = { showPasteListDialog = false },
+            onConfirm = { rawText ->
+                coroutineScope.launch {
+                    val newCards = CardTextParser.toCardEntities(
+                        rawText = rawText,
+                        deckId = currentDeck.id,
+                        startPosition = cards.size
+                    )
+                    if (newCards.isNotEmpty()) {
+                        repository.addCards(newCards)
+                        showPasteListDialog = false
+                        snackbarHostState.showSnackbar("Додано карток: ${newCards.size}")
+                    } else {
+                        snackbarHostState.showSnackbar("Не знайдено коректних пар у тексті")
+                    }
+                }
+            }
+        )
     }
 
     if (showEditDeckDialog) {
@@ -299,6 +285,90 @@ fun DeckDetailScreen(
             }
         )
     }
+}
+
+@Composable
+private fun PasteCardsTextDialog(
+    frontLabel: String,
+    backLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val clipboardManager = LocalClipboardManager.current
+    var text by remember { mutableStateOf("") }
+    val parsedPairs = remember(text) { CardTextParser.parseText(text) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Вставити список карток") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Кожен рядок — одна картка ($frontLabel - $backLabel, через табуляцію або кому).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val clipText = clipboardManager.getText()?.text.orEmpty()
+                            if (clipText.isNotEmpty()) {
+                                text = clipText
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentPaste,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("З буфера")
+                    }
+
+                    Text(
+                        text = "Розпізнано: ${parsedPairs.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (parsedPairs.isNotEmpty()) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = { Text("Apple - Яблуко\nBook - Книга") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    minLines = 6
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(text) },
+                enabled = parsedPairs.isNotEmpty()
+            ) {
+                Text("Додати (${parsedPairs.size})")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Скасувати")
+            }
+        }
+    )
 }
 
 @Composable
