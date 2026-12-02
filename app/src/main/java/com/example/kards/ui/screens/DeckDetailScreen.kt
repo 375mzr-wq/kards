@@ -65,9 +65,11 @@ fun DeckDetailScreen(
     onBack: () -> Unit,
     onStartStudy: () -> Unit
 ) {
-    val cards by repository.observeCards(deck.id).collectAsState(initial = emptyList())
+    var currentDeck by remember(deck) { mutableStateOf(deck) }
+    val cards by repository.observeCards(currentDeck.id).collectAsState(initial = emptyList())
     val coroutineScope = rememberCoroutineScope()
 
+    var showEditDeckDialog by remember { mutableStateOf(false) }
     var showAddCardDialog by remember { mutableStateOf(false) }
     var cardToEdit by remember { mutableStateOf<CardEntity?>(null) }
 
@@ -78,11 +80,11 @@ fun DeckDetailScreen(
                 title = {
                     Column {
                         Text(
-                            text = deck.title,
+                            text = currentDeck.title,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Карток: ${cards.size}",
+                            text = "${currentDeck.frontLabel} → ${currentDeck.backLabel} • Карток: ${cards.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -97,6 +99,12 @@ fun DeckDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showEditDeckDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Редагувати назву та підписи колоди"
+                        )
+                    }
                     if (cards.isNotEmpty()) {
                         FilledTonalButton(
                             onClick = onStartStudy,
@@ -115,7 +123,8 @@ fun DeckDetailScreen(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground
+                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onBackground
                 )
             )
         },
@@ -147,7 +156,7 @@ fun DeckDetailScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Натисніть «+», щоб додати першу пару «${deck.frontLabel} / ${deck.backLabel}»",
+                    text = "Натисніть «+», щоб додати першу пару «${currentDeck.frontLabel} / ${currentDeck.backLabel}»",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -163,8 +172,8 @@ fun DeckDetailScreen(
                 items(cards, key = { it.id }) { card ->
                     CardListItem(
                         card = card,
-                        frontLabel = deck.frontLabel,
-                        backLabel = deck.backLabel,
+                        frontLabel = currentDeck.frontLabel,
+                        backLabel = currentDeck.backLabel,
                         onEdit = { cardToEdit = card },
                         onDelete = {
                             coroutineScope.launch {
@@ -177,15 +186,38 @@ fun DeckDetailScreen(
         }
     }
 
+    if (showEditDeckDialog) {
+        DeckFormDialog(
+            dialogTitle = "Редагувати колоду",
+            confirmButtonText = "Зберегти",
+            initialTitle = currentDeck.title,
+            initialFrontLabel = currentDeck.frontLabel,
+            initialBackLabel = currentDeck.backLabel,
+            onDismiss = { showEditDeckDialog = false },
+            onConfirm = { title, frontLabel, backLabel ->
+                val updated = currentDeck.copy(
+                    title = title.trim(),
+                    frontLabel = frontLabel.trim().ifEmpty { "Питання" },
+                    backLabel = backLabel.trim().ifEmpty { "Відповідь" }
+                )
+                coroutineScope.launch {
+                    repository.updateDeck(updated)
+                    currentDeck = updated
+                    showEditDeckDialog = false
+                }
+            }
+        )
+    }
+
     if (showAddCardDialog) {
         AddCardDialog(
-            frontLabel = deck.frontLabel,
-            backLabel = deck.backLabel,
+            frontLabel = currentDeck.frontLabel,
+            backLabel = currentDeck.backLabel,
             onDismiss = { showAddCardDialog = false },
             onSave = { front, back, addAnother ->
                 coroutineScope.launch {
                     repository.addCard(
-                        deckId = deck.id,
+                        deckId = currentDeck.id,
                         frontText = front,
                         backText = back
                     )
@@ -200,8 +232,8 @@ fun DeckDetailScreen(
     cardToEdit?.let { editingCard ->
         EditCardDialog(
             card = editingCard,
-            frontLabel = deck.frontLabel,
-            backLabel = deck.backLabel,
+            frontLabel = currentDeck.frontLabel,
+            backLabel = currentDeck.backLabel,
             onDismiss = { cardToEdit = null },
             onConfirm = { updatedFront, updatedBack, updatedStatus ->
                 coroutineScope.launch {
